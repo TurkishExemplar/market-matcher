@@ -1,0 +1,5 @@
+scikit-learn>=1.3
+
+# Optional: live data via pmxt (CCXT for prediction markets).
+# The core matcher is source-agnostic and works without it.
+#   pip install pmxt

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Trained artifacts / local data
+*.pkl
+labels.csv
+
+# Secrets / env
+.env
+*.pem
+
+# OS
+.DS_Store
