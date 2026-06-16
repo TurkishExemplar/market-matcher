@@ -81,10 +81,36 @@ Run the accuracy battery (honest — it lists the cases v1 gets wrong):
 python evaluate.py
 ```
 
+## Optional: LLM semantic verifier
+
+The rules can't unify synonym entities ("Fed" / "Federal Reserve") or separate
+same-name / different-office pairs ("Newsom primary" / "Newsom presidency") —
+those land as `overlap`. The optional verifier runs a cheap model (Claude
+Haiku 4.5 by default) on exactly those `overlap` pairs and classifies the
+relation directly:
+
+```python
+from marketmatcher import match, LLMVerifier
+
+edges = match(left, right, verifier=LLMVerifier(cache_path=".mm_cache.json"))
+```
+
+- **Optional & key-free by default** — with no `anthropic` package or
+  `ANTHROPIC_API_KEY`, the verifier is disabled and matching stays pure-rules.
+- **Cached** — verdicts are keyed by the title pair, so repeated pairs cost
+  nothing; `cache_path` persists the cache across runs (and a populated cache is
+  reused even with no key present).
+- **Cheap** — only the `overlap` residual is sent: a few hundred tokens per *new*
+  pair on Haiku 4.5, so steady-state runs are essentially free.
+
+Enable it with `pip install anthropic` and `export ANTHROPIC_API_KEY=...`.
+Override the model via `LLMVerifier(model=...)` or the `MM_LLM_MODEL` env var.
+
 ## Honest limitations (v1)
 
-- **Synonym entities aren't unified** — "Fed" vs "Federal Reserve" reads as low
-  entity overlap, so a true identity can land as `overlap`. (Listed in `evaluate.py`.)
+- **Synonym entities aren't unified** by the rules — "Fed" vs "Federal Reserve"
+  reads as low entity overlap, so a true identity lands as `overlap`. The optional
+  LLM verifier (above) resolves these.
 - **Single-winner fields read as `overlap`, not `disjoint`** — "Lakers win" vs
   "Celtics win" can't both be YES, but the matcher can't know a field is mutually
   exclusive from text alone.
@@ -93,8 +119,6 @@ python evaluate.py
 
 ## Roadmap
 
-- **LLM semantic verifier** — a cheap last-pass on residual `overlap` pairs to
-  confirm/correct the relation; verdict-cached by market pair.
 - **Auto-labeling from resolution** — when both markets settle, derive a label
   and retrain the identity model (the training-data flywheel).
 - **Clustering** — collapse pairwise edges into same-event clusters across N sources.
