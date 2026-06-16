@@ -61,6 +61,24 @@ for e in match(left, right, min_confidence=0.5):
 question text used for matching) are all it needs. Build them from a database,
 a CSV, an API response, or anything else.
 
+## Clustering
+
+To dedupe a *pool* of markets from many sources into distinct events, use
+`cluster()` — it unions `identity` edges into connected components (one cluster
+per event; singletons included, so every market lands somewhere):
+
+```python
+from marketmatcher import cluster
+
+for c in cluster(markets, min_confidence=0.5):
+    print(len(c), c.sources, "—", c.canonical_title)
+    # 3 ['source-a', 'source-b', 'source-c'] — Will Bitcoin close above $100,000 ...
+```
+
+Only `identity` merges — a stricter "above 110k" stays its own cluster, and
+"Lakers" never merges with "Celtics". Pass `identity_model=` / `verifier=` to
+sharpen the identity decision exactly as in `match()`.
+
 ## How it works
 
 1. **Candidate generation** — Jaccard token overlap (`>0.15`) then TF-IDF cosine
@@ -106,6 +124,22 @@ edges = match(left, right, verifier=LLMVerifier(cache_path=".mm_cache.json"))
 Enable it with `pip install anthropic` and `export ANTHROPIC_API_KEY=...`.
 Override the model via `LLMVerifier(model=...)` or the `MM_LLM_MODEL` env var.
 
+## Growing the model from resolutions
+
+The optional identity model improves with data. When markets settle, turn
+resolved pairs into training labels — opposite outcomes are a definite negative,
+same outcomes a (weaker) positive — and retrain:
+
+```python
+from marketmatcher import label_from_resolution, IdentityModel
+
+label_from_resolution([(a, b, a_resolved_yes, b_resolved_yes), ...])  # appends to labels.csv
+IdentityModel().train("labels.csv")
+```
+
+Feed it pairs the matcher already flagged, so a positive means "looked alike *and*
+resolved together" — a genuine identity signal rather than a coincidence.
+
 ## Honest limitations (v1)
 
 - **Synonym entities aren't unified** by the rules — "Fed" vs "Federal Reserve"
@@ -119,9 +153,9 @@ Override the model via `LLMVerifier(model=...)` or the `MM_LLM_MODEL` env var.
 
 ## Roadmap
 
-- **Auto-labeling from resolution** — when both markets settle, derive a label
-  and retrain the identity model (the training-data flywheel).
-- **Clustering** — collapse pairwise edges into same-event clusters across N sources.
+- **Embedding-based candidates** — swap TF-IDF for sentence embeddings to catch
+  paraphrases the lexical pre-filter misses.
+- **Multilingual matching** — link the same event across languages.
 
 ## License
 
