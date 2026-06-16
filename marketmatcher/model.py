@@ -29,8 +29,8 @@ class Relation(str, Enum):
 
 @dataclass
 class Market:
-    """A single binary market. Field shape follows pmxt's UnifiedMarket so a pmxt
-    feed maps in directly, but it is source-agnostic — build these from anything."""
+    """A single binary market — a question with YES/NO outcomes and optional prices.
+    Source-agnostic: build these from whatever data you have."""
 
     id: str
     venue: str

@@ -1,26 +1,17 @@
 # market-matcher
 
-**Open-source, relation-typed event matching for prediction markets.**
+**Relation-typed matching for binary markets.**
 
-The same real-world event is worded differently on every venue — "Will Bitcoin
-close above $100,000 by Dec 31, 2026?" (Polymarket) vs "Will Bitcoin be above
-100000 at end of 2026?" (Kalshi). Deciding whether two markets are *the same
-event* — and if not, *how* they relate — is the hard part of any cross-venue
-tool (arbitrage scanners, aggregators, dashboards).
+The same question gets worded differently everywhere — "Will Bitcoin close above
+$100,000 by Dec 31, 2026?" and "Will Bitcoin be above 100000 at end of 2026?" are
+the same market; "Will Bitcoin close above 110000?" is a *stricter* version of it;
+"Will Bitcoin close below 100000?" is its *opposite*. Deciding whether two markets
+are the same — and if not, **how they relate** — is the hard part of deduplicating
+catalogs, linking equivalent questions across sources, or building a unified view.
 
-`market-matcher` does exactly that, locally and explainably. It doesn't just say
-"match / no match"; it returns a **set-theoretic relation** with a confidence
+`market-matcher` does that, locally and explainably. It doesn't just say
+"match / no match" — it returns a **set-theoretic relation** with a confidence
 score and a human-readable reason.
-
-## Why this exists
-
-[pmxt](https://github.com/pmxt-dev/pmxt) is "CCXT for prediction markets" — a
-great normalized API across Polymarket, Kalshi, and ~9 other venues. But its
-cross-venue **matching lives in the hosted Router** (`api.pmxt.dev`); the
-open-source core has no matching at all. `market-matcher` is that missing piece:
-a local, open, explainable matcher you can run yourself and inspect. It pairs
-naturally with pmxt — pmxt fetches and executes; market-matcher decides what
-lines up.
 
 ## The relation taxonomy
 
@@ -33,9 +24,10 @@ lines up.
 | `disjoint`  | can't both be YES | "above 100k" vs "below 100k" |
 
 This is the payoff: a naive fuzzy matcher sees "above 100k" and "below 100k" as a
-~0.9-similar **match** and an arbitrage bot built on it prints a phantom edge.
-market-matcher labels that pair `disjoint`, and labels "above 100k" vs "above
-110k" as `subset`/`superset` instead of a false identity.
+~0.9-similar **match**. market-matcher labels that pair `disjoint`, labels "above
+100k" vs "above 110k" as `subset`/`superset`, and reserves `identity` for markets
+that genuinely resolve together — so downstream code can dedupe, merge, or link
+without conflating opposites and near-misses.
 
 ## Install
 
@@ -50,12 +42,12 @@ pip install -r requirements.txt
 from marketmatcher import Market, match
 
 left = [
-    Market("p1", "polymarket", "Will Bitcoin close above $100,000 by Dec 31, 2026?"),
-    Market("p2", "polymarket", "Will Bitcoin close above $110,000 by Dec 31, 2026?"),
+    Market("p1", "source-a", "Will Bitcoin close above $100,000 by Dec 31, 2026?"),
+    Market("p2", "source-a", "Will Bitcoin close above $110,000 by Dec 31, 2026?"),
 ]
 right = [
-    Market("k1", "kalshi", "Will Bitcoin be above 100000 at end of 2026?"),
-    Market("k2", "kalshi", "Will Bitcoin close below 100000 by Dec 31 2026?"),
+    Market("k1", "source-b", "Will Bitcoin be above 100000 at end of 2026?"),
+    Market("k2", "source-b", "Will Bitcoin close below 100000 by Dec 31 2026?"),
 ]
 
 for e in match(left, right, min_confidence=0.5):
@@ -65,15 +57,9 @@ for e in match(left, right, min_confidence=0.5):
 # disjoint  0.85 — opposite direction; above 100000 and below 100000 ...    (p1~k2)
 ```
 
-`Market` is venue-agnostic — build it from anything. For live data, the optional
-pmxt adapter maps a venue feed straight in:
-
-```python
-from marketmatcher.sources.pmxt_source import fetch_markets   # needs `pip install pmxt`
-poly = fetch_markets("Polymarket", limit=500)
-kalshi = fetch_markets("Kalshi", limit=500)
-edges = match(poly, kalshi, min_confidence=0.5)
-```
+`Market` is source-agnostic — `id`, a `source` label, and the `title` (the
+question text used for matching) are all it needs. Build them from a database,
+a CSV, an API response, or anything else.
 
 ## How it works
 
@@ -107,12 +93,11 @@ python evaluate.py
 
 ## Roadmap
 
-- **LLM semantic verifier** — a cheap last-pass (e.g. Claude Haiku) on residual
-  `overlap` pairs to confirm/correct the relation; verdict-cached by market pair.
+- **LLM semantic verifier** — a cheap last-pass on residual `overlap` pairs to
+  confirm/correct the relation; verdict-cached by market pair.
 - **Auto-labeling from resolution** — when both markets settle, derive a label
   and retrain the identity model (the training-data flywheel).
-- **Clustering** — collapse pairwise edges into same-event clusters across N venues.
-- **More venues** — anything pmxt exposes.
+- **Clustering** — collapse pairwise edges into same-event clusters across N sources.
 
 ## License
 
